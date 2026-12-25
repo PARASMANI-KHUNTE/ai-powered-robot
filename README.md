@@ -59,8 +59,13 @@ Send single uppercase/lowercase characters over Bluetooth (supports both serial 
 | `C` | Center neck (`90°`, `90°`) |
 | `+` / `U` | Increase servo step size (faster, up to `15°`) |
 | `-` / `N` | Decrease servo step size (finer, down to `1°`, default `5°`) |
+| `M` | Toggle `F`/`B`/`L`/`R` between **DRIVE** mode (default) and **NECK** D-Pad mode |
+| `E` | Switch to **NECK** mode (stops motors; `F`=Up, `B`=Down, `L`=Left, `R`=Right) |
+| `K` | Switch back to **DRIVE** mode (`F`/`B`/`L`/`R` control 4WD motors) |
 
-> **Important (Mobile Gamepad `B` Button Conflict)**: `B` is already used by **Drive Backward** (D-Pad Down). In your mobile app settings, remap the right-hand **`B`** button to **`Z`** (Pan Right) so it doesn't spin the 4 drive motors backward.
+> **Using RC Car + D-Pad Separately**:
+> - **Option 1 (no mode switching)**: Leave the app on default `DRIVE` mode for **RC Car**, and configure the **D-Pad** buttons in app settings to send `W` (Up), `X` (Down), `A` (Left), `Z` (Right), `C` (Center).
+> - **Option 2 (if D-Pad also sends `F`/`B`/`L`/`R`)**: Send **`E`** (or toggle with **`M`**) to route `F`/`B`/`L`/`R` to the pan/tilt neck (motors stop automatically), and **`K`** (or **`M`**) to return to RC Car driving.
 
 ### Phase 2: Pan/Tilt Neck Wiring & Isolation
 - **Bottom Servo (Pan — left/right)**: `SERVO1` header → Arduino pin `D10`
