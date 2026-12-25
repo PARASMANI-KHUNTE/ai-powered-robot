@@ -53,8 +53,8 @@ Send single uppercase/lowercase characters over Bluetooth (supports both serial 
 | `0`–`9` | Set speed (`0` = 0, `9` = 255) |
 | `Q` | Max speed (255) |
 
-### Safety Timeout & Stability
-- If the robot is moving and no valid command is received for `3000 ms` (`MAX_RUN_MS`), all motors automatically stop.
+### Control Behavior & Stability
+- Continuous remote-control mode: motors keep running until a stop command (`S` / `D`) or another direction command is received.
 - Reversing direction briefly releases motors (`40 ms`) to reduce inrush/stall current spikes and prevent brownouts.
 - `bt.write()` echo is disabled to avoid half-duplex `SoftwareSerial` RX interruptions during continuous mobile app input.
 - Line endings and whitespace (`\r`, `\n`, spaces) are ignored.

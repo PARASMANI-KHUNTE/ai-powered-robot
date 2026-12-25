@@ -9,12 +9,10 @@ AF_DCMotor motors[4] = {AF_DCMotor(1), AF_DCMotor(2), AF_DCMotor(3), AF_DCMotor(
 const bool isLeft[4] = {false, false, true, true};
 const int flip[4] = {1, 1, 1, 1};
 
-const unsigned long MAX_RUN_MS = 3000;
 const unsigned int REVERSE_DEADTIME_MS = 40;
 
 int speedVal = 200;
 int leftDir = 0, rightDir = 0;
-unsigned long lastCmd = 0;
 
 void apply() {
   for (int i = 0; i < 4; i++) {
@@ -53,7 +51,6 @@ void loop() {
 
     char c = toupper(raw);
     Serial.write(c);  // Log to USB Serial only; avoid half-duplex bt.write() RX interference.
-    bool valid = true;
 
     if      (c == 'F') drive(1, 1);     // Forward
     else if (c == 'B') drive(-1, -1);   // Backward
@@ -72,12 +69,5 @@ void loop() {
       speedVal = map(c - '0', 0, 9, 0, 255);
       apply();
     }
-    else valid = false;
-
-    if (valid) lastCmd = millis();
-  }
-
-  if ((leftDir || rightDir) && millis() - lastCmd > MAX_RUN_MS) {
-    drive(0, 0);
   }
 }
