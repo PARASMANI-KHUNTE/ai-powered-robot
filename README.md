@@ -52,11 +52,15 @@ Send single uppercase/lowercase characters over Bluetooth (supports both serial 
 | `S` / `D` | Stop (release all motors) |
 | `0`–`9` | Set speed (`0` = 0, `9` = 255) |
 | `Q` | Max speed (255) |
-| `W` | Tilt neck Up (`+10°`, `30°`–`150°`) |
-| `X` | Tilt neck Down (`-10°`, `30°`–`150°`) |
-| `A` | Pan neck Left (`+10°`, `10°`–`170°`) |
-| `Z` | Pan neck Right (`-10°`, `10°`–`170°`) |
+| `W` / `Y` | Tilt neck Up (`+step`, `30°`–`150°`) |
+| `X` | Tilt neck Down (`-step`, `30°`–`150°`) |
+| `A` | Pan neck Left (`+step`, `10°`–`170°`) |
+| `Z` | Pan neck Right (`-step`, `10°`–`170°`) |
 | `C` | Center neck (`90°`, `90°`) |
+| `+` / `U` | Increase servo step size (faster, up to `30°`) |
+| `-` / `N` | Decrease servo step size (finer, down to `1°`, default `5°`) |
+
+> **Important (Mobile Gamepad `B` Button Conflict)**: `B` is already used by **Drive Backward** (D-Pad Down). In your mobile app settings, remap the right-hand **`B`** button to **`Z`** (Pan Right) so it doesn't spin the 4 drive motors backward.
 
 ### Phase 2: Pan/Tilt Neck Wiring & Isolation
 - **Bottom Servo (Pan — left/right)**: `SERVO1` header → Arduino pin `D10`
