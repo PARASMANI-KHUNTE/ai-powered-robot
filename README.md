@@ -1,0 +1,67 @@
+# AI Powered Robot
+
+An AI-powered mobile robot built in iterative phases — starting from a Bluetooth-controlled 4WD base and evolving into an ESP32-integrated robot with a pan/tilt neck and a web server featuring swappable AI backends.
+
+## Roadmap
+
+### Phase 1: Robot Base *(Current)*
+- 4WD chassis driven by an Arduino with an Adafruit Motor Shield (`AFMotor`).
+- Wireless control via an HC-05 Bluetooth module using `SoftwareSerial`.
+- Single-character serial commands for movement, speed control, and a built-in safety timeout.
+
+### Phase 2: ESP32 & Tilt Neck
+- Integrate an ESP32 microcontroller to communicate with and extend the base platform.
+- Add a 2-servo pan/tilt neck mechanism for camera/sensor orientation.
+
+### Phase 3: Web Server with Swappable AI
+- Host a web server interface for remote control, live telemetry, and interaction.
+- Implement a modular architecture that supports swapping between different AI models/providers.
+
+### Phase 4: Assembly & Testing
+- Full mechanical and electrical assembly of the robot.
+- End-to-end testing, calibration, and tuning of movement, servos, and AI integration.
+
+---
+
+## Phase 1: Hardware & Wiring
+
+- **Microcontroller**: Arduino Uno (or compatible)
+- **Motor Driver**: Adafruit Motor Shield v1 (`AFMotor` library)
+- **Motors**: 4× DC gear motors connected to M1–M4
+  - M1, M2: Left side
+  - M3, M4: Right side
+- **Bluetooth Module**: HC-05
+  - Arduino `A0` (RX) ← HC-05 `TXD`
+  - Arduino `A1` (TX) → HC-05 `RXD` (via voltage divider for 3.3V logic)
+- **Baud Rate**: `9600` (both `Serial` and Bluetooth)
+
+## Phase 1: Control Protocol
+
+Send single uppercase/lowercase characters over Bluetooth (echoed back to Bluetooth and USB Serial):
+
+| Command | Action |
+| :--- | :--- |
+| `F` | Move Forward |
+| `B` | Move Backward |
+| `L` | Turn Left (in place) |
+| `R` | Turn Right (in place) |
+| `S` | Stop (release all motors) |
+| `0`–`9` | Set speed (`0` = 0, `9` = 255) |
+
+### Safety Timeout
+If the robot is moving and no valid command is received for `3000 ms` (`MAX_RUN_MS`), all motors automatically stop.
+
+## Setup (Phase 1)
+
+1. Open [`bt_car.ino`](./bt_car.ino) in the Arduino IDE.
+2. Install the **Adafruit Motor Shield library** (`AFMotor`).
+3. Select your board and COM port, then upload the sketch.
+4. Pair with the HC-05 module and send commands using any Bluetooth Serial Terminal app (at 9600 baud).
+
+## Repository Structure
+
+```text
+.
+├── bt_car.ino    # Phase 1: Arduino Bluetooth 4WD base controller
+└── README.md     # Project documentation and roadmap
+```
