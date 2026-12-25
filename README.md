@@ -37,7 +37,7 @@ An AI-powered mobile robot built in iterative phases — starting from a Bluetoo
 
 ## Phase 1: Control Protocol
 
-Send single uppercase/lowercase characters over Bluetooth (echoed back to Bluetooth and USB Serial):
+Send single uppercase/lowercase characters over Bluetooth (supports both serial terminal apps and standard mobile Bluetooth RC Controller apps). Received commands are logged to USB Serial.
 
 | Command | Action |
 | :--- | :--- |
@@ -45,11 +45,22 @@ Send single uppercase/lowercase characters over Bluetooth (echoed back to Blueto
 | `B` | Move Backward |
 | `L` | Turn Left (in place) |
 | `R` | Turn Right (in place) |
-| `S` | Stop (release all motors) |
+| `G` | Forward Left |
+| `I` | Forward Right |
+| `H` | Backward Left |
+| `J` | Backward Right |
+| `S` / `D` | Stop (release all motors) |
 | `0`–`9` | Set speed (`0` = 0, `9` = 255) |
+| `Q` | Max speed (255) |
 
-### Safety Timeout
-If the robot is moving and no valid command is received for `3000 ms` (`MAX_RUN_MS`), all motors automatically stop.
+### Safety Timeout & Stability
+- If the robot is moving and no valid command is received for `3000 ms` (`MAX_RUN_MS`), all motors automatically stop.
+- Reversing direction briefly releases motors (`40 ms`) to reduce inrush/stall current spikes and prevent brownouts.
+- `bt.write()` echo is disabled to avoid half-duplex `SoftwareSerial` RX interruptions during continuous mobile app input.
+- Line endings and whitespace (`\r`, `\n`, spaces) are ignored.
+
+### Hardware Tip (Brownout Prevention)
+If the robot stops and requires a full power cycle, power the Adafruit Motor Shield from a **separate battery pack** (remove the `PWR` jumper on the shield) rather than sharing the Arduino's supply rail, and add a decoupling capacitor (`100µF`–`470µF`) across motor power.
 
 ## Setup (Phase 1)
 
