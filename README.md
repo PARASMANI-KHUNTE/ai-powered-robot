@@ -52,6 +52,17 @@ Send single uppercase/lowercase characters over Bluetooth (supports both serial 
 | `S` / `D` | Stop (release all motors) |
 | `0`–`9` | Set speed (`0` = 0, `9` = 255) |
 | `Q` | Max speed (255) |
+| `W` | Tilt neck Up (`+10°`, `30°`–`150°`) |
+| `X` | Tilt neck Down (`-10°`, `30°`–`150°`) |
+| `A` | Pan neck Left (`+10°`, `10°`–`170°`) |
+| `Z` | Pan neck Right (`-10°`, `10°`–`170°`) |
+| `C` | Center neck (`90°`, `90°`) |
+
+### Phase 2: Pan/Tilt Neck Wiring
+- **Bottom Servo (Pan — left/right)**: `SERVO1` header → Arduino pin `D10`
+- **Upper Servo (Tilt — up/down)**: `SERVO2` header → Arduino pin `D9`
+- Wire colors: Brown/Black → `-` (`GND`), Red → `+` (`5V`), Orange/Yellow → `S` (`Signal`).
+- Both servos automatically center at `90°` on startup.
 
 ### Control Behavior & Stability
 - Continuous remote-control mode: motors keep running until a stop command (`S` / `D`) or another direction command is received.
