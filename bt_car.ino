@@ -27,7 +27,8 @@ const int PAN_PIN = 10;   // SERVO1 (bottom servo: left/right)
 const int TILT_PIN = 9;   // SERVO2 (upper servo: up/down)
 const int PAN_MIN = 10, PAN_MAX = 170;
 const int TILT_MIN = 30, TILT_MAX = 150;
-const int SERVO_STEP = 10;
+const int SERVO_STEP_MIN = 1, SERVO_STEP_MAX = 30;
+int servoStep = 5;  // Adjustable step size (degrees per command) for precise neck control
 
 const unsigned int SERVO_FIRST_MOVE_MS = 350;
 const unsigned int SERVO_SETTLE_BASE_MS = 90;
@@ -107,6 +108,13 @@ void pulseServoTo(Servo &servo, int pin, int &currentAngle, bool &initialized, i
   initialized = true;
 }
 
+void setServoStep(int newStep) {
+  servoStep = constrain(newStep, SERVO_STEP_MIN, SERVO_STEP_MAX);
+  Serial.print(F("SERVO STEP -> "));
+  Serial.print(servoStep);
+  Serial.println(F(" deg"));
+}
+
 void movePan(int target) {
   target = constrain(target, PAN_MIN, PAN_MAX);
   if (panInitialized && target == panAngle) {
@@ -120,7 +128,10 @@ void movePan(int target) {
   bt.begin(BT_BAUD);
 
   Serial.print(F("PAN -> "));
-  Serial.println(panAngle);
+  Serial.print(panAngle);
+  Serial.print(F(" (step "));
+  Serial.print(servoStep);
+  Serial.println(F(")"));
 }
 
 void moveTilt(int target) {
@@ -136,7 +147,10 @@ void moveTilt(int target) {
   bt.begin(BT_BAUD);
 
   Serial.print(F("TILT -> "));
-  Serial.println(tiltAngle);
+  Serial.print(tiltAngle);
+  Serial.print(F(" (step "));
+  Serial.print(servoStep);
+  Serial.println(F(")"));
 }
 
 void centerNeck() {
@@ -234,16 +248,20 @@ void loop() {
     Serial.println(speedVal);
   }
   // Pan/Tilt neck commands (only affect the commanded servo)
-  else if (c == 'W') {
-    moveTilt(tiltAngle + SERVO_STEP);
+  else if (c == 'W' || c == 'Y') {
+    moveTilt(tiltAngle + servoStep);
   } else if (c == 'X') {
-    moveTilt(tiltAngle - SERVO_STEP);
+    moveTilt(tiltAngle - servoStep);
   } else if (c == 'A') {
-    movePan(panAngle + SERVO_STEP);
+    movePan(panAngle + servoStep);
   } else if (c == 'Z') {
-    movePan(panAngle - SERVO_STEP);
+    movePan(panAngle - servoStep);
   } else if (c == 'C') {
     centerNeck();
+  } else if (c == '+' || c == 'U') {
+    setServoStep(servoStep + (servoStep < 5 ? 1 : 5));
+  } else if (c == '-' || c == 'N') {
+    setServoStep(servoStep - (servoStep <= 5 ? 1 : 5));
   } else {
     Serial.print(F("IGNORED: 0x"));
     Serial.println((unsigned char)raw, HEX);
