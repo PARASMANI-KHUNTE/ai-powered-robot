@@ -2,102 +2,250 @@
 #include <Servo.h>
 #include <SoftwareSerial.h>
 
-SoftwareSerial bt(A0, A1);  // RX (from HC-05 TXD), TX (to HC-05 RXD via divider)
+// Bluetooth HC-05 (A0 = RX from HC-05 TXD, A1 = TX to HC-05 RXD via voltage divider)
+const int BT_RX_PIN = A0;
+const int BT_TX_PIN = A1;
+const long BT_BAUD = 9600;
+SoftwareSerial bt(BT_RX_PIN, BT_TX_PIN);
 
+// 4WD DC motors on Adafruit Motor Shield v1 (Timer 0: M3/M4, Timer 2: M1/M2)
 AF_DCMotor motors[4] = {AF_DCMotor(1), AF_DCMotor(2), AF_DCMotor(3), AF_DCMotor(4)};
 
-// Pan/Tilt neck servos on Adafruit Motor Shield v1 headers
-const int PAN_PIN = 10;   // SERVO1 (bottom servo: left/right)
-const int TILT_PIN = 9;   // SERVO2 (upper servo: up/down)
-const int PAN_MIN = 10, PAN_MAX = 170;
-const int TILT_MIN = 30, TILT_MAX = 150;
-const int SERVO_STEP = 10;
-
-Servo panServo;
-Servo tiltServo;
-int panAngle = 90;
-int tiltAngle = 90;
-
-// Side mapping for M1..M4. If left/right turns are inverted while F/B work, swap true/false.
+// Side mapping for M1..M4. Update to match physical Left vs Right wiring.
 const bool isLeft[4] = {false, false, true, true};
 const int flip[4] = {1, 1, 1, 1};
 
 const unsigned int REVERSE_DEADTIME_MS = 40;
 
 int speedVal = 200;
-int leftDir = 0, rightDir = 0;
+int leftDir = 0;
+int rightDir = 0;
 
-void apply() {
+// Pan/Tilt neck servos on Adafruit Motor Shield v1 headers (Timer 1: D9/D10)
+// Kept detached while idle so Timer 1 ISRs never collide with SoftwareSerial.
+const int PAN_PIN = 10;   // SERVO1 (bottom servo: left/right)
+const int TILT_PIN = 9;   // SERVO2 (upper servo: up/down)
+const int PAN_MIN = 10, PAN_MAX = 170;
+const int TILT_MIN = 30, TILT_MAX = 150;
+const int SERVO_STEP = 10;
+
+const unsigned int SERVO_FIRST_MOVE_MS = 350;
+const unsigned int SERVO_SETTLE_BASE_MS = 90;
+const unsigned int SERVO_MS_PER_DEG = 5;
+
+Servo panServo;
+Servo tiltServo;
+int panAngle = 90;
+int tiltAngle = 90;
+bool panInitialized = false;
+bool tiltInitialized = false;
+
+// ---------------------------------------------------------------------------
+// Motor Control (isolated — never touches servos or Bluetooth)
+// ---------------------------------------------------------------------------
+void applyMotors() {
   for (int i = 0; i < 4; i++) {
     int d = (isLeft[i] ? leftDir : rightDir) * flip[i];
-    motors[i].setSpeed(speedVal);
-    motors[i].run(d > 0 ? FORWARD : d < 0 ? BACKWARD : RELEASE);
+    if (d == 0) {
+      motors[i].setSpeed(0);
+      motors[i].run(RELEASE);
+    } else {
+      motors[i].setSpeed(speedVal);
+      motors[i].run(d > 0 ? FORWARD : BACKWARD);
+    }
   }
 }
 
 void drive(int l, int r) {
+  // Ignore redundant identical commands to avoid unnecessary shift-register writes.
+  if (l == leftDir && r == rightDir) {
+    return;
+  }
+
   // Brief release before reversing direction to avoid stall current spikes / brownouts.
   bool reversing = (leftDir != 0 && l == -leftDir) || (rightDir != 0 && r == -rightDir);
   if (reversing) {
     for (int i = 0; i < 4; i++) {
+      motors[i].setSpeed(0);
       motors[i].run(RELEASE);
     }
     delay(REVERSE_DEADTIME_MS);
   }
+
   leftDir = l;
   rightDir = r;
-  apply();
+  applyMotors();
 }
 
-void setNeck(int pan, int tilt) {
-  panAngle = constrain(pan, PAN_MIN, PAN_MAX);
-  tiltAngle = constrain(tilt, TILT_MIN, TILT_MAX);
-  panServo.write(panAngle);
-  tiltServo.write(tiltAngle);
+void setSpeedValue(int newSpeed) {
+  speedVal = constrain(newSpeed, 0, 255);
+  // Only push new PWM to motors if they are actively moving.
+  if (leftDir != 0 || rightDir != 0) {
+    applyMotors();
+  }
 }
 
+// ---------------------------------------------------------------------------
+// Pan/Tilt Neck Control (isolated — strict mutual exclusion with SoftwareSerial)
+// ---------------------------------------------------------------------------
+void pulseServoTo(Servo &servo, int pin, int &currentAngle, bool &initialized, int targetAngle) {
+  int delta = abs(targetAngle - currentAngle);
+  unsigned long holdMs = initialized
+    ? (SERVO_SETTLE_BASE_MS + (unsigned long)delta * SERVO_MS_PER_DEG)
+    : SERVO_FIRST_MOVE_MS;
+
+  servo.attach(pin);
+  servo.write(targetAngle);
+  delay(holdMs);
+  servo.detach();
+
+  // Hold signal line LOW when detached so floating noise cannot twitch the servo.
+  pinMode(pin, OUTPUT);
+  digitalWrite(pin, LOW);
+
+  currentAngle = targetAngle;
+  initialized = true;
+}
+
+void movePan(int target) {
+  target = constrain(target, PAN_MIN, PAN_MAX);
+  if (panInitialized && target == panAngle) {
+    Serial.print(F("PAN limit: "));
+    Serial.println(panAngle);
+    return;
+  }
+
+  bt.end();  // Disable SoftwareSerial PCINT interrupts while Timer 1 drives the servo.
+  pulseServoTo(panServo, PAN_PIN, panAngle, panInitialized, target);
+  bt.begin(BT_BAUD);
+
+  Serial.print(F("PAN -> "));
+  Serial.println(panAngle);
+}
+
+void moveTilt(int target) {
+  target = constrain(target, TILT_MIN, TILT_MAX);
+  if (tiltInitialized && target == tiltAngle) {
+    Serial.print(F("TILT limit: "));
+    Serial.println(tiltAngle);
+    return;
+  }
+
+  bt.end();  // Disable SoftwareSerial PCINT interrupts while Timer 1 drives the servo.
+  pulseServoTo(tiltServo, TILT_PIN, tiltAngle, tiltInitialized, target);
+  bt.begin(BT_BAUD);
+
+  Serial.print(F("TILT -> "));
+  Serial.println(tiltAngle);
+}
+
+void centerNeck() {
+  bool needPan = !panInitialized || panAngle != 90;
+  bool needTilt = !tiltInitialized || tiltAngle != 90;
+  if (!needPan && !needTilt) {
+    Serial.println(F("NECK already centered (90, 90)"));
+    return;
+  }
+
+  bt.end();  // Move one servo at a time to halve peak current spikes and avoid BT corruption.
+  if (needPan) {
+    pulseServoTo(panServo, PAN_PIN, panAngle, panInitialized, 90);
+  }
+  if (needPan && needTilt) {
+    delay(20);
+  }
+  if (needTilt) {
+    pulseServoTo(tiltServo, TILT_PIN, tiltAngle, tiltInitialized, 90);
+  }
+  bt.begin(BT_BAUD);
+
+  Serial.println(F("NECK -> CENTER (90, 90)"));
+}
+
+// ---------------------------------------------------------------------------
+// Setup & Main Loop
+// ---------------------------------------------------------------------------
 void setup() {
   Serial.begin(9600);
-  bt.begin(9600);
-  drive(0, 0);
 
-  panServo.attach(PAN_PIN);
-  tiltServo.attach(TILT_PIN);
-  setNeck(90, 90);  // Center both servos on startup
+  // Ensure both servo signal lines stay LOW and detached on boot (no uncommanded movement).
+  pinMode(PAN_PIN, OUTPUT);
+  digitalWrite(PAN_PIN, LOW);
+  pinMode(TILT_PIN, OUTPUT);
+  digitalWrite(TILT_PIN, LOW);
+
+  // Ensure all motors start fully off and released.
+  leftDir = 0;
+  rightDir = 0;
+  applyMotors();
+
+  bt.begin(BT_BAUD);
+  Serial.println(F("READY (motors stopped, servos detached)"));
 }
 
 void loop() {
-  if (bt.available()) {
-    char raw = bt.read();
-    if (raw == '\r' || raw == '\n' || raw == ' ' || raw == '\t') {
-      return;
-    }
+  if (!bt.available()) {
+    return;
+  }
 
-    char c = toupper(raw);
-    Serial.write(c);  // Log to USB Serial only; avoid half-duplex bt.write() RX interference.
+  char raw = bt.read();
+  if (raw == '\r' || raw == '\n' || raw == ' ' || raw == '\t') {
+    return;
+  }
 
-    if      (c == 'F') drive(1, 1);     // Forward
-    else if (c == 'B') drive(-1, -1);   // Backward
-    else if (c == 'L') drive(-1, 1);    // Turn Left (in place)
-    else if (c == 'R') drive(1, -1);    // Turn Right (in place)
-    else if (c == 'G') drive(0, 1);     // Forward Left
-    else if (c == 'I') drive(1, 0);     // Forward Right
-    else if (c == 'H') drive(0, -1);    // Backward Left
-    else if (c == 'J') drive(-1, 0);    // Backward Right
-    else if (c == 'S' || c == 'D') drive(0, 0);  // Stop / All Stop
-    else if (c == 'Q') {                // Max speed (100%)
-      speedVal = 255;
-      apply();
-    }
-    else if (c >= '0' && c <= '9') {    // Speed 0%..90%
-      speedVal = map(c - '0', 0, 9, 0, 255);
-      apply();
-    }
-    // Pan/Tilt neck remote commands
-    else if (c == 'W') setNeck(panAngle, tiltAngle + SERVO_STEP);  // Tilt Up
-    else if (c == 'X') setNeck(panAngle, tiltAngle - SERVO_STEP);  // Tilt Down
-    else if (c == 'A') setNeck(panAngle + SERVO_STEP, tiltAngle);  // Pan Left
-    else if (c == 'Z') setNeck(panAngle - SERVO_STEP, tiltAngle);  // Pan Right
-    else if (c == 'C') setNeck(90, 90);                            // Center Neck
+  char c = toupper(raw);
+
+  // Drive commands (only affect motors)
+  if (c == 'F') {
+    drive(1, 1);
+    Serial.println(F("CMD F -> FORWARD"));
+  } else if (c == 'B') {
+    drive(-1, -1);
+    Serial.println(F("CMD B -> BACKWARD"));
+  } else if (c == 'L') {
+    drive(-1, 1);
+    Serial.println(F("CMD L -> LEFT"));
+  } else if (c == 'R') {
+    drive(1, -1);
+    Serial.println(F("CMD R -> RIGHT"));
+  } else if (c == 'G') {
+    drive(0, 1);
+    Serial.println(F("CMD G -> FWD LEFT"));
+  } else if (c == 'I') {
+    drive(1, 0);
+    Serial.println(F("CMD I -> FWD RIGHT"));
+  } else if (c == 'H') {
+    drive(0, -1);
+    Serial.println(F("CMD H -> BACK LEFT"));
+  } else if (c == 'J') {
+    drive(-1, 0);
+    Serial.println(F("CMD J -> BACK RIGHT"));
+  } else if (c == 'S' || c == 'D') {
+    drive(0, 0);
+    Serial.println(F("CMD S/D -> STOP"));
+  } else if (c == 'Q') {
+    setSpeedValue(255);
+    Serial.println(F("CMD Q -> SPEED 255"));
+  } else if (c >= '0' && c <= '9') {
+    setSpeedValue(map(c - '0', 0, 9, 0, 255));
+    Serial.print(F("CMD "));
+    Serial.print(c);
+    Serial.print(F(" -> SPEED "));
+    Serial.println(speedVal);
+  }
+  // Pan/Tilt neck commands (only affect the commanded servo)
+  else if (c == 'W') {
+    moveTilt(tiltAngle + SERVO_STEP);
+  } else if (c == 'X') {
+    moveTilt(tiltAngle - SERVO_STEP);
+  } else if (c == 'A') {
+    movePan(panAngle + SERVO_STEP);
+  } else if (c == 'Z') {
+    movePan(panAngle - SERVO_STEP);
+  } else if (c == 'C') {
+    centerNeck();
+  } else {
+    Serial.print(F("IGNORED: 0x"));
+    Serial.println((unsigned char)raw, HEX);
   }
 }

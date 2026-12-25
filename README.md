@@ -58,17 +58,21 @@ Send single uppercase/lowercase characters over Bluetooth (supports both serial 
 | `Z` | Pan neck Right (`-10°`, `10°`–`170°`) |
 | `C` | Center neck (`90°`, `90°`) |
 
-### Phase 2: Pan/Tilt Neck Wiring
+### Phase 2: Pan/Tilt Neck Wiring & Isolation
 - **Bottom Servo (Pan — left/right)**: `SERVO1` header → Arduino pin `D10`
 - **Upper Servo (Tilt — up/down)**: `SERVO2` header → Arduino pin `D9`
 - Wire colors: Brown/Black → `-` (`GND`), Red → `+` (`5V`), Orange/Yellow → `S` (`Signal`).
-- Both servos automatically center at `90°` on startup.
+- Servos start **detached** with signal lines held `LOW` on boot — nothing moves until explicitly commanded.
+- To prevent AVR `Servo.h` (Timer 1) and `SoftwareSerial` (`PCINT1`) interrupt collisions, Bluetooth RX is briefly paused (`bt.end()`) only while the single commanded servo moves, then the servo detaches and Bluetooth resumes (`bt.begin(9600)`).
+- Center (`C`) moves Pan then Tilt sequentially to reduce peak current spikes.
 
 ### Control Behavior & Stability
 - Continuous remote-control mode: motors keep running until a stop command (`S` / `D`) or another direction command is received.
+- Drive commands only affect motors (servos remain detached); neck commands only attach and move the specific servo requested.
+- Stopped motors always set PWM to `0` before `RELEASE`, and redundant identical drive commands are skipped.
 - Reversing direction briefly releases motors (`40 ms`) to reduce inrush/stall current spikes and prevent brownouts.
 - `bt.write()` echo is disabled to avoid half-duplex `SoftwareSerial` RX interruptions during continuous mobile app input.
-- Line endings and whitespace (`\r`, `\n`, spaces) are ignored.
+- Line endings and whitespace (`\r`, `\n`, spaces) are ignored, and unknown bytes are logged to USB Serial in hex.
 
 ### Hardware Tip (Brownout Prevention)
 If the robot stops and requires a full power cycle, power the Adafruit Motor Shield from a **separate battery pack** (remove the `PWR` jumper on the shield) rather than sharing the Arduino's supply rail, and add a decoupling capacitor (`100µF`–`470µF`) across motor power.
