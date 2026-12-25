@@ -57,7 +57,7 @@ Send single uppercase/lowercase characters over Bluetooth (supports both serial 
 | `A` | Pan neck Left (`+step`, `10°`–`170°`) |
 | `Z` | Pan neck Right (`-step`, `10°`–`170°`) |
 | `C` | Center neck (`90°`, `90°`) |
-| `+` / `U` | Increase servo step size (faster, up to `30°`) |
+| `+` / `U` | Increase servo step size (faster, up to `15°`) |
 | `-` / `N` | Decrease servo step size (finer, down to `1°`, default `5°`) |
 
 > **Important (Mobile Gamepad `B` Button Conflict)**: `B` is already used by **Drive Backward** (D-Pad Down). In your mobile app settings, remap the right-hand **`B`** button to **`Z`** (Pan Right) so it doesn't spin the 4 drive motors backward.
@@ -69,6 +69,7 @@ Send single uppercase/lowercase characters over Bluetooth (supports both serial 
 - Servos start **detached** with signal lines held `LOW` on boot — nothing moves until explicitly commanded.
 - To prevent AVR `Servo.h` (Timer 1) and `SoftwareSerial` (`PCINT1`) interrupt collisions, Bluetooth RX is briefly paused (`bt.end()`) only while the single commanded servo moves, then the servo detaches and Bluetooth resumes (`bt.begin(9600)`).
 - Center (`C`) moves Pan then Tilt sequentially to reduce peak current spikes.
+- To protect internal plastic gears, `servo.write(currentAngle)` is called **before** `attach()` (preventing the default `90°` re-attach snap), and movement ramps smoothly `1°` at a time (`20 ms/deg`, ~50°/s).
 
 ### Control Behavior & Stability
 - Continuous remote-control mode: motors keep running until a stop command (`S` / `D`) or another direction command is received.

@@ -27,12 +27,12 @@ const int PAN_PIN = 10;   // SERVO1 (bottom servo: left/right)
 const int TILT_PIN = 9;   // SERVO2 (upper servo: up/down)
 const int PAN_MIN = 10, PAN_MAX = 170;
 const int TILT_MIN = 30, TILT_MAX = 150;
-const int SERVO_STEP_MIN = 1, SERVO_STEP_MAX = 30;
+const int SERVO_STEP_MIN = 1, SERVO_STEP_MAX = 15;
 int servoStep = 5;  // Adjustable step size (degrees per command) for precise neck control
 
-const unsigned int SERVO_FIRST_MOVE_MS = 350;
-const unsigned int SERVO_SETTLE_BASE_MS = 90;
-const unsigned int SERVO_MS_PER_DEG = 5;
+const unsigned int SERVO_FIRST_MOVE_MS = 250;
+const unsigned int SERVO_RAMP_DELAY_MS = 20;  // 20 ms/deg (~50 deg/s) to protect plastic gears
+const unsigned int SERVO_SETTLE_MS = 60;
 
 Servo panServo;
 Servo tiltServo;
@@ -90,14 +90,23 @@ void setSpeedValue(int newSpeed) {
 // Pan/Tilt Neck Control (isolated — strict mutual exclusion with SoftwareSerial)
 // ---------------------------------------------------------------------------
 void pulseServoTo(Servo &servo, int pin, int &currentAngle, bool &initialized, int targetAngle) {
-  int delta = abs(targetAngle - currentAngle);
-  unsigned long holdMs = initialized
-    ? (SERVO_SETTLE_BASE_MS + (unsigned long)delta * SERVO_MS_PER_DEG)
-    : SERVO_FIRST_MOVE_MS;
-
+  // Pre-load last known angle BEFORE attach() so Servo.h never snaps toward 90 deg.
+  servo.write(currentAngle);
   servo.attach(pin);
-  servo.write(targetAngle);
-  delay(holdMs);
+
+  if (!initialized) {
+    // Wait briefly at the assumed starting angle before ramping to target.
+    delay(SERVO_FIRST_MOVE_MS);
+  }
+
+  // Smooth 1-degree ramp to protect internal plastic gears.
+  int dir = (targetAngle > currentAngle) ? 1 : -1;
+  for (int angle = currentAngle; angle != targetAngle; angle += dir) {
+    servo.write(angle + dir);
+    delay(SERVO_RAMP_DELAY_MS);
+  }
+  delay(SERVO_SETTLE_MS);
+
   servo.detach();
 
   // Hold signal line LOW when detached so floating noise cannot twitch the servo.
