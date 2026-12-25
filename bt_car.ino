@@ -40,7 +40,6 @@ int panAngle = 90;
 int tiltAngle = 90;
 bool panInitialized = false;
 bool tiltInitialized = false;
-bool neckMode = false;  // false = DRIVE mode (F/B/L/R drive motors), true = NECK mode (F/B/L/R aim neck)
 
 // ---------------------------------------------------------------------------
 // Motor Control (isolated — never touches servos or Bluetooth)
@@ -189,17 +188,6 @@ void centerNeck() {
 // ---------------------------------------------------------------------------
 // Setup & Main Loop
 // ---------------------------------------------------------------------------
-void setNeckMode(bool enable) {
-  neckMode = enable;
-  if (neckMode) {
-    // Safety: stop all 4 drive motors when handing F/B/L/R over to the neck D-Pad.
-    drive(0, 0);
-    Serial.println(F("MODE -> NECK (F=Up, B=Down, L=Left, R=Right; motors stopped)"));
-  } else {
-    Serial.println(F("MODE -> DRIVE (F/B/L/R control 4WD motors)"));
-  }
-}
-
 void setup() {
   Serial.begin(9600);
 
@@ -230,32 +218,19 @@ void loop() {
 
   char c = toupper(raw);
 
-  // Mode switching (for apps where RC Car and D-Pad both send F/B/L/R)
-  if (c == 'M') {
-    setNeckMode(!neckMode);
-  } else if (c == 'E') {
-    setNeckMode(true);
-  } else if (c == 'K') {
-    setNeckMode(false);
-  }
-  // Stop always stops all 4 motors immediately in either mode.
-  else if (c == 'S' || c == 'D') {
-    drive(0, 0);
-    Serial.println(F("CMD S/D -> STOP"));
-  }
-  // Directional keys route by mode: DRIVE (4WD RC Car) vs NECK (D-Pad Pan/Tilt).
-  else if (c == 'F') {
-    if (neckMode) moveTilt(tiltAngle + servoStep);
-    else { drive(1, 1); Serial.println(F("CMD F -> FORWARD")); }
+  // Drive commands (only affect motors)
+  if (c == 'F') {
+    drive(1, 1);
+    Serial.println(F("CMD F -> FORWARD"));
   } else if (c == 'B') {
-    if (neckMode) moveTilt(tiltAngle - servoStep);
-    else { drive(-1, -1); Serial.println(F("CMD B -> BACKWARD")); }
+    drive(-1, -1);
+    Serial.println(F("CMD B -> BACKWARD"));
   } else if (c == 'L') {
-    if (neckMode) movePan(panAngle + servoStep);
-    else { drive(-1, 1); Serial.println(F("CMD L -> LEFT")); }
+    drive(-1, 1);
+    Serial.println(F("CMD L -> LEFT"));
   } else if (c == 'R') {
-    if (neckMode) movePan(panAngle - servoStep);
-    else { drive(1, -1); Serial.println(F("CMD R -> RIGHT")); }
+    drive(1, -1);
+    Serial.println(F("CMD R -> RIGHT"));
   } else if (c == 'G') {
     drive(0, 1);
     Serial.println(F("CMD G -> FWD LEFT"));
@@ -268,6 +243,9 @@ void loop() {
   } else if (c == 'J') {
     drive(-1, 0);
     Serial.println(F("CMD J -> BACK RIGHT"));
+  } else if (c == 'S' || c == 'D') {
+    drive(0, 0);
+    Serial.println(F("CMD S/D -> STOP"));
   } else if (c == 'Q') {
     setSpeedValue(255);
     Serial.println(F("CMD Q -> SPEED 255"));
