@@ -55,7 +55,10 @@ Send single uppercase/lowercase characters over Bluetooth (supports both serial 
 
 ### Control Behavior & Stability
 - Continuous remote-control mode: motors keep running until a stop command (`S` / `D`) or another direction command is received.
-- Reversing direction briefly releases motors (`40 ms`) to reduce inrush/stall current spikes and prevent brownouts.
+- **Soft-start PWM ramping (shared-battery friendly)**: ramps motors non-blockingly from `0` → `speedVal` (`+15` every `18 ms`) to cut inrush current spikes that can disconnect the HC-05. Default speed is `150` (still adjustable via `0`–`9` and `Q`).
+- Reversing direction sets PWM to `0` and releases motors for `120 ms` so back-EMF settles before reversing.
+- Redundant identical drive commands are skipped to avoid unnecessary shift-register writes.
+- Optional instant disconnect failsafe: wire HC-05 `STATE` → Arduino `A2` and set `USE_BT_STATE_PIN = true` in `bt_car.ino` to stop immediately if Bluetooth drops.
 - `bt.write()` echo is disabled to avoid half-duplex `SoftwareSerial` RX interruptions during continuous mobile app input.
 - Line endings and whitespace (`\r`, `\n`, spaces) are ignored.
 
